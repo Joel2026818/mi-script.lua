@@ -1,0 +1,412 @@
+
+-- HACKS DE TEMU
+-- LocalScript - StarterPlayerScripts
+
+local Players = game:GetService("Players")
+local Teams = game:GetService("Teams")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+-- LIMPIAR GUI ANTERIOR
+local old = player.PlayerGui:FindFirstChild("HacksDeTemu")
+if old then old:Destroy() end
+
+-- GUI PRINCIPAL
+local gui = Instance.new("ScreenGui")
+gui.Name = "HacksDeTemu"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local main = Instance.new("Frame")
+main.Size = UDim2.fromOffset(300, 430)
+main.Position = UDim2.new(0, 30, 0.25, 0)
+main.BackgroundColor3 = Color3.fromRGB(10, 10, 18)
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+main.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = main
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(0, 145, 255)
+stroke.Thickness = 2
+stroke.Parent = main
+
+-- TITULO
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -80, 0, 42)
+title.Position = UDim2.fromOffset(10, 0)
+title.BackgroundTransparency = 1
+title.Text = "HACKS DE TEMU"
+title.TextColor3 = Color3.fromRGB(0, 170, 255)
+title.TextSize = 21
+title.Font = Enum.Font.GothamBold
+title.Parent = main
+
+-- CERRAR
+local close = Instance.new("TextButton")
+close.Size = UDim2.fromOffset(35, 30)
+close.Position = UDim2.new(1, -40, 0, 5)
+close.Text = "X"
+close.TextColor3 = Color3.new(1,1,1)
+close.BackgroundColor3 = Color3.fromRGB(180, 35, 45)
+close.Parent = main
+Instance.new("UICorner", close)
+
+-- MINIMIZAR
+local minimize = Instance.new("TextButton")
+minimize.Size = UDim2.fromOffset(35, 30)
+minimize.Position = UDim2.new(1, -80, 0, 5)
+minimize.Text = "-"
+minimize.TextSize = 22
+minimize.TextColor3 = Color3.new(1,1,1)
+minimize.BackgroundColor3 = Color3.fromRGB(25, 90, 150)
+minimize.Parent = main
+Instance.new("UICorner", minimize)
+
+local mini = Instance.new("TextButton")
+mini.Size = UDim2.fromOffset(55, 55)
+mini.Position = UDim2.new(0, 30, 0.5, 0)
+mini.Text = "TEMU"
+mini.TextColor3 = Color3.new(1,1,1)
+mini.BackgroundColor3 = Color3.fromRGB(0, 100, 190)
+mini.Visible = false
+mini.Parent = gui
+mini.Active = true
+mini.Draggable = true
+Instance.new("UICorner", mini).CornerRadius = UDim.new(1,0)
+
+close.MouseButton1Click:Connect(function()
+    gui:Destroy()
+end)
+
+minimize.MouseButton1Click:Connect(function()
+    main.Visible = false
+    mini.Visible = true
+end)
+
+mini.MouseButton1Click:Connect(function()
+    main.Visible = true
+    mini.Visible = false
+end)
+
+-- CONTENEDOR DE BOTONES
+local scroll = Instance.new("ScrollingFrame")
+scroll.Position = UDim2.fromOffset(10, 48)
+scroll.Size = UDim2.new(1, -20, 1, -58)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 4
+scroll.CanvasSize = UDim2.new()
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.Parent = main
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 7)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Parent = scroll
+
+local function button(name, callback)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -5, 0, 38)
+    b.BackgroundColor3 = Color3.fromRGB(20, 35, 55)
+    b.TextColor3 = Color3.new(1,1,1)
+    b.TextSize = 14
+    b.Font = Enum.Font.GothamBold
+    b.Text = name
+    b.Parent = scroll
+    Instance.new("UICorner", b)
+    local s = Instance.new("UIStroke")
+    s.Color = Color3.fromRGB(0, 120, 220)
+    s.Parent = b
+    b.MouseButton1Click:Connect(callback)
+    return b
+end
+
+local function character()
+    return player.Character
+end
+
+local function root()
+    local c = character()
+    return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+-- SELECTOR DE EQUIPO
+local teamIndex = 0
+local selectedTeam = nil
+
+local teamButton
+teamButton = button("EQUIPO: NINGUNO", function()
+    local list = Teams:GetTeams()
+    if #list == 0 then
+        teamButton.Text = "NO HAY EQUIPOS"
+        return
+    end
+    teamIndex = teamIndex % #list + 1
+    selectedTeam = list[teamIndex]
+    teamButton.Text = "EQUIPO: " .. selectedTeam.Name
+end)
+
+-- ESP
+local esp = false
+local highlights = {}
+
+button("ESP: ACTIVAR / DESACTIVAR", function()
+    esp = not esp
+end)
+
+-- VUELO
+local flying = false
+local flyConnection
+
+button("VUELO: ACTIVAR / DESACTIVAR", function()
+    flying = not flying
+
+    if flyConnection then
+        flyConnection:Disconnect()
+        flyConnection = nil
+    end
+
+    if flying then
+        flyConnection = RunService.RenderStepped:Connect(function()
+            local r = root()
+            local c = character()
+            local hum = c and c:FindFirstChildOfClass("Humanoid")
+            if not r or not hum then return end
+
+            local direction = hum.MoveDirection
+            local vertical = 0
+
+            if UIS:IsKeyDown(Enum.KeyCode.Space) then
+                vertical = 1
+            elseif UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+                vertical = -1
+            end
+
+            r.AssemblyLinearVelocity =
+                direction * 45 + Vector3.new(0, vertical * 35, 0)
+        end)
+    end
+end)
+
+-- LUGARES
+local places = {
+    {"PATIO", CFrame.new(780, 98, 2459)},
+    {"BASE CRIMINAL", CFrame.new(-920.5, 92.2, 2138.3)},
+    {"BASE POLICIA", CFrame.new(835, 100, 2268)}
+}
+
+local placesOpen = false
+local placeButtons = {}
+
+button("LUGARES: ABRIR / CERRAR", function()
+    placesOpen = not placesOpen
+    for _, b in ipairs(placeButtons) do
+        b.Visible = placesOpen
+    end
+end)
+
+for _, place in ipairs(places) do
+    local b = button(place[1], function()
+        local r = root()
+        if r then
+            r.CFrame = place[2]
+        end
+    end)
+    table.insert(placeButtons, b)
+    b.Visible = false
+end
+
+-- JUGADORES
+local playerPanel = Instance.new("Frame")
+playerPanel.Size = UDim2.fromOffset(220, 300)
+playerPanel.Position = UDim2.new(0, 340, 0.25, 0)
+playerPanel.BackgroundColor3 = Color3.fromRGB(10, 10, 18)
+playerPanel.Visible = false
+playerPanel.Active = true
+playerPanel.Draggable = true
+playerPanel.Parent = gui
+Instance.new("UICorner", playerPanel)
+
+local playerTitle = Instance.new("TextLabel")
+playerTitle.Size = UDim2.new(1, -40, 0, 35)
+playerTitle.BackgroundTransparency = 1
+playerTitle.Text = "JUGADORES"
+playerTitle.TextColor3 = Color3.fromRGB(0, 170, 255)
+playerTitle.Font = Enum.Font.GothamBold
+playerTitle.TextSize = 16
+playerTitle.Parent = playerPanel
+
+local playerClose = Instance.new("TextButton")
+playerClose.Size = UDim2.fromOffset(30, 28)
+playerClose.Position = UDim2.new(1, -35, 0, 3)
+playerClose.Text = "X"
+playerClose.TextColor3 = Color3.new(1,1,1)
+playerClose.BackgroundColor3 = Color3.fromRGB(180, 35, 45)
+playerClose.Parent = playerPanel
+
+playerClose.MouseButton1Click:Connect(function()
+    playerPanel.Visible = false
+end)
+
+local playerScroll = Instance.new("ScrollingFrame")
+playerScroll.Position = UDim2.fromOffset(8, 40)
+playerScroll.Size = UDim2.new(1, -16, 1, -48)
+playerScroll.BackgroundTransparency = 1
+playerScroll.BorderSizePixel = 0
+playerScroll.ScrollBarThickness = 4
+playerScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+playerScroll.CanvasSize = UDim2.new()
+playerScroll.Parent = playerPanel
+
+local playerLayout = Instance.new("UIListLayout")
+playerLayout.Padding = UDim.new(0, 5)
+playerLayout.Parent = playerScroll
+
+local function refreshPlayers()
+    for _, item in ipairs(playerScroll:GetChildren()) do
+        if item:IsA("TextButton") then
+            item:Destroy()
+        end
+    end
+
+    for _, other in ipairs(Players:GetPlayers()) do
+        if other ~= player then
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.new(1, -5, 0, 32)
+            b.BackgroundColor3 = Color3.fromRGB(20, 35, 55)
+            b.TextColor3 = Color3.new(1,1,1)
+            b.Text = other.Name
+            b.Parent = playerScroll
+            Instance.new("UICorner", b)
+
+            b.MouseButton1Click:Connect(function()
+                local r = root()
+                local target = other.Character
+                local tr = target and target:FindFirstChild("HumanoidRootPart")
+                if r and tr then
+                    r.CFrame = tr.CFrame * CFrame.new(0, 0, 4)
+                end
+            end)
+        end
+    end
+end
+
+button("JUGADORES: ABRIR / CERRAR", function()
+    playerPanel.Visible = not playerPanel.Visible
+    if playerPanel.Visible then
+        refreshPlayers()
+    end
+end)
+
+Players.PlayerAdded:Connect(refreshPlayers)
+Players.PlayerRemoving:Connect(refreshPlayers)
+
+-- BLOQUEO DE CAMARA
+local lockEnabled = false
+local lockedPlayer = nil
+
+button("MIRAR EQUIPO: ACTIVAR / DESACTIVAR", function()
+    lockEnabled = not lockEnabled
+    if not lockEnabled then
+        lockedPlayer = nil
+    end
+end)
+
+local function closestTarget()
+    if not selectedTeam then return nil end
+
+    local myRoot = root()
+    if not myRoot then return nil end
+
+    local closest, distance = nil, math.huge
+
+    for _, other in ipairs(Players:GetPlayers()) do
+        if other ~= player and other.Team == selectedTeam then
+            local c = other.Character
+            local r = c and c:FindFirstChild("HumanoidRootPart")
+            local h = c and c:FindFirstChild("Head")
+
+            if r and h then
+                local d = (r.Position - myRoot.Position).Magnitude
+                if d < distance then
+                    closest = other
+                    distance = d
+                end
+            end
+        end
+    end
+
+    return closest
+end
+
+UIS.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        if lockEnabled then
+            lockedPlayer = closestTarget()
+        end
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        lockedPlayer = nil
+    end
+end)
+
+RunService:BindToRenderStep(
+    "TemuCameraLock",
+    Enum.RenderPriority.Camera.Value + 1,
+    function()
+        if not lockEnabled or not lockedPlayer then return end
+
+        local c = lockedPlayer.Character
+        local head = c and c:FindFirstChild("Head")
+
+        if head then
+            local current = camera.CFrame
+            local goal = CFrame.lookAt(current.Position, head.Position)
+            camera.CFrame = current:Lerp(goal, 0.25)
+        else
+            lockedPlayer = nil
+        end
+    end
+)
+
+-- ACTUALIZAR ESP
+RunService.RenderStepped:Connect(function()
+    for _, other in ipairs(Players:GetPlayers()) do
+        if other ~= player then
+            local c = other.Character
+            local h = c and c:FindFirstChildOfClass("Humanoid")
+
+            if esp and c and h then
+                if not highlights[other] then
+                    local hl = Instance.new("Highlight")
+                    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    hl.Parent = c
+                    highlights[other] = hl
+                end
+
+                local color = other.Team and other.Team.TeamColor.Color
+                    or Color3.fromRGB(255,255,255)
+
+                highlights[other].FillColor = color
+                highlights[other].OutlineColor = color
+                highlights[other].Enabled = true
+            elseif highlights[other] then
+                highlights[other]:Destroy()
+                highlights[other] = nil
+            end
+        end
+    end
+end)
+
+print("HACKS DE TEMU: GUI CARGADA")
