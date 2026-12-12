@@ -1,5 +1,5 @@
 
--- HACKS AIM | SCRIPT COMPLETO
+-- HACKS AIM - GUI COMPLETA
 -- LocalScript en StarterPlayer > StarterPlayerScripts
 
 local Players = game:GetService("Players")
@@ -13,23 +13,26 @@ local camera = workspace.CurrentCamera
 local selectedTeam = nil
 local espEnabled = false
 local flyEnabled = false
-local lockedTarget = nil
+local lockEnabled = true
 local rightHeld = false
+local lockedTarget = nil
 local oldMouseBehavior = nil
-local highlights = {}
-local flyConnection = nil
-local flyVelocity = nil
-local flyOrientation = nil
-local flyAttachment = nil
 
--- GUI PRINCIPAL
+local highlights = {}
+local connections = {}
+local flyConnection
+local flyVelocity
+local flyOrientation
+local flyAttachment
+
+-- GUI
 local gui = Instance.new("ScreenGui")
 gui.Name = "HacksAim"
 gui.ResetOnSpawn = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local main = Instance.new("Frame")
-main.Size = UDim2.fromOffset(280, 440)
+main.Size = UDim2.fromOffset(285, 465)
 main.Position = UDim2.new(0, 30, 0.25, 0)
 main.BackgroundColor3 = Color3.fromRGB(10, 14, 25)
 main.BorderSizePixel = 0
@@ -37,10 +40,9 @@ main.Parent = gui
 
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
 
-local border = Instance.new("UIStroke")
-border.Color = Color3.fromRGB(0, 130, 255)
+local border = Instance.new("UIStroke", main)
+border.Color = Color3.fromRGB(0, 140, 255)
 border.Thickness = 2
-border.Parent = main
 
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -90, 0, 40)
@@ -52,25 +54,25 @@ title.Font = Enum.Font.GothamBold
 title.TextSize = 20
 title.Parent = main
 
-local function button(text, y)
+local function makeButton(text, y)
     local b = Instance.new("TextButton")
     b.Size = UDim2.new(1, -20, 0, 35)
     b.Position = UDim2.fromOffset(10, y)
     b.BackgroundColor3 = Color3.fromRGB(18, 40, 65)
     b.TextColor3 = Color3.new(1, 1, 1)
+    b.Text = text
     b.Font = Enum.Font.GothamBold
     b.TextSize = 13
-    b.Text = text
     b.Parent = main
     Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
     return b
 end
 
-local close = button("X", 5)
+local close = makeButton("X", 5)
 close.Size = UDim2.fromOffset(28, 28)
 close.Position = UDim2.new(1, -34, 0, 5)
 
-local minimize = button("-", 5)
+local minimize = makeButton("-", 5)
 minimize.Size = UDim2.fromOffset(28, 28)
 minimize.Position = UDim2.new(1, -66, 0, 5)
 
@@ -95,7 +97,7 @@ mini.MouseButton1Click:Connect(function()
     mini.Visible = false
 end)
 
--- ARRASTRAR GUI
+-- ARRASTRAR
 local function draggable(frame, handle)
     local dragging = false
     local startInput
@@ -109,7 +111,7 @@ local function draggable(frame, handle)
         end
     end)
 
-    UIS.InputChanged:Connect(function(input)
+    table.insert(connections, UIS.InputChanged:Connect(function(input)
         if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
             local delta = input.Position - startInput
             frame.Position = UDim2.new(
@@ -119,19 +121,19 @@ local function draggable(frame, handle)
                 startPosition.Y.Offset + delta.Y
             )
         end
-    end)
+    end))
 
-    UIS.InputEnded:Connect(function(input)
+    table.insert(connections, UIS.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 then
             dragging = false
         end
-    end)
+    end))
 end
 
 draggable(main, title)
 draggable(mini, mini)
 
--- SELECTOR DE EQUIPOS
+-- EQUIPOS
 local teamLabel = Instance.new("TextLabel")
 teamLabel.Size = UDim2.new(1, -20, 0, 25)
 teamLabel.Position = UDim2.fromOffset(10, 42)
@@ -189,17 +191,16 @@ local function refreshTeams()
 
     task.defer(function()
         teamList.CanvasSize = UDim2.fromOffset(
-            0,
-            teamLayout.AbsoluteContentSize.Y + 5
+            0, teamLayout.AbsoluteContentSize.Y + 5
         )
     end)
 end
 
 refreshTeams()
-Teams.ChildAdded:Connect(refreshTeams)
-Teams.ChildRemoved:Connect(refreshTeams)
+table.insert(connections, Teams.ChildAdded:Connect(refreshTeams))
+table.insert(connections, Teams.ChildRemoved:Connect(refreshTeams))
 
--- ESP POR COLOR DE EQUIPO
+-- ESP
 local function removeESP(plr)
     if highlights[plr] then
         highlights[plr]:Destroy()
@@ -210,11 +211,11 @@ end
 local function updateESP(plr)
     removeESP(plr)
 
-    if not espEnabled or plr == player then return end
-    if not plr.Character then return end
+    if not espEnabled or plr == player or not plr.Character then
+        return
+    end
 
-    local color = plr.Team
-        and plr.Team.TeamColor.Color
+    local color = plr.Team and plr.Team.TeamColor.Color
         or plr.TeamColor.Color
 
     local h = Instance.new("Highlight")
@@ -231,18 +232,18 @@ local function updateESP(plr)
 end
 
 local function setupPlayer(plr)
-    plr.CharacterAdded:Connect(function()
+    table.insert(connections, plr.CharacterAdded:Connect(function()
         task.wait(0.3)
         updateESP(plr)
-    end)
+    end))
 
-    plr:GetPropertyChangedSignal("Team"):Connect(function()
+    table.insert(connections, plr:GetPropertyChangedSignal("Team"):Connect(function()
         updateESP(plr)
-    end)
+    end))
 
-    plr:GetPropertyChangedSignal("TeamColor"):Connect(function()
+    table.insert(connections, plr:GetPropertyChangedSignal("TeamColor"):Connect(function()
         updateESP(plr)
-    end)
+    end))
 
     if plr.Character then
         updateESP(plr)
@@ -253,10 +254,11 @@ for _, plr in ipairs(Players:GetPlayers()) do
     setupPlayer(plr)
 end
 
-Players.PlayerAdded:Connect(setupPlayer)
-Players.PlayerRemoving:Connect(removeESP)
+table.insert(connections, Players.PlayerAdded:Connect(setupPlayer))
+table.insert(connections, Players.PlayerRemoving:Connect(removeESP))
 
-local espButton = button("ESP: DESACTIVADO", 180)
+local espButton = makeButton("ESP: DESACTIVADO", 180)
+
 espButton.MouseButton1Click:Connect(function()
     espEnabled = not espEnabled
     espButton.Text = espEnabled and "ESP: ACTIVADO" or "ESP: DESACTIVADO"
@@ -266,8 +268,8 @@ espButton.MouseButton1Click:Connect(function()
     end
 end)
 
--- VUELO FLUIDO
-local flyButton = button("VUELO: DESACTIVADO", 222)
+-- VUELO
+local flyButton = makeButton("VUELO: DESACTIVADO", 222)
 
 local function stopFly()
     if flyConnection then
@@ -356,30 +358,53 @@ player.CharacterAdded:Connect(function()
     end
 end)
 
--- BLOQUEO DE CÁMARA POR EQUIPO
+-- BLOQUEO DE CÁMARA
+local lockButton = makeButton("BLOQUEO DE CÁMARA: ON", 264)
+
+lockButton.MouseButton1Click:Connect(function()
+    lockEnabled = not lockEnabled
+
+    lockButton.Text = lockEnabled
+        and "BLOQUEO DE CÁMARA: ON"
+        or "BLOQUEO DE CÁMARA: OFF"
+
+    if not lockEnabled then
+        rightHeld = false
+        lockedTarget = nil
+
+        if oldMouseBehavior then
+            UIS.MouseBehavior = oldMouseBehavior
+            oldMouseBehavior = nil
+        end
+    end
+end)
+
+-- Selección del objetivo al presionar clic derecho.
+-- No cambia automáticamente a otro jugador mientras se mantiene.
+
 local function validTarget(plr)
     if plr == player then return false end
     if selectedTeam and plr.Team ~= selectedTeam then return false end
 
     local char = plr.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
-    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local head = char and char:FindFirstChild("Head")
 
-    return hum and hum.Health > 0 and root
+    return hum and hum.Health > 0 and head
 end
 
-local function closestPlayer()
+local function getClosestTarget()
     local myChar = player.Character
     local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
     if not myRoot then return nil end
 
-    local closest
+    local closest = nil
     local shortest = math.huge
 
     for _, plr in ipairs(Players:GetPlayers()) do
         if validTarget(plr) then
-            local root = plr.Character.HumanoidRootPart
-            local distance = (root.Position - myRoot.Position).Magnitude
+            local head = plr.Character.Head
+            local distance = (head.Position - myRoot.Position).Magnitude
 
             if distance < shortest then
                 shortest = distance
@@ -391,21 +416,21 @@ local function closestPlayer()
     return closest
 end
 
-UIS.InputBegan:Connect(function(input, processed)
-    if processed then return end
+table.insert(connections, UIS.InputBegan:Connect(function(input, processed)
+    if processed or not lockEnabled then return end
 
     if input.UserInputType == Enum.UserInputType.MouseButton2 then
         rightHeld = true
-        lockedTarget = closestPlayer()
+        lockedTarget = getClosestTarget()
 
         if lockedTarget then
             oldMouseBehavior = UIS.MouseBehavior
             UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
         end
     end
-end)
+end))
 
-UIS.InputEnded:Connect(function(input)
+table.insert(connections, UIS.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton2 then
         rightHeld = false
         lockedTarget = nil
@@ -413,36 +438,39 @@ UIS.InputEnded:Connect(function(input)
         if oldMouseBehavior then
             UIS.MouseBehavior = oldMouseBehavior
             oldMouseBehavior = nil
-        else
-            UIS.MouseBehavior = Enum.MouseBehavior.Default
         end
     end
-end)
+end))
 
 RunService:BindToRenderStep(
-    "HacksAimLock",
+    "HacksAimHeadLock",
     Enum.RenderPriority.Camera.Value + 1,
     function()
-        if not rightHeld or not lockedTarget then return end
+        if not lockEnabled or not rightHeld or not lockedTarget then
+            return
+        end
 
         if not validTarget(lockedTarget) then
             lockedTarget = nil
             return
         end
 
-        local root = lockedTarget.Character.HumanoidRootPart
+        local head = lockedTarget.Character.Head
         local cam = workspace.CurrentCamera
+
+        -- Punto de mira ligeramente por debajo del centro de la cabeza
+        local targetPosition = head.Position + Vector3.new(0, 0.08, 0)
 
         local desired = CFrame.lookAt(
             cam.CFrame.Position,
-            root.Position
+            targetPosition
         )
 
-        cam.CFrame = cam.CFrame:Lerp(desired, 0.18)
+        cam.CFrame = cam.CFrame:Lerp(desired, 0.28)
     end
 )
 
--- CERRAR Y LIMPIAR
+-- CERRAR
 close.MouseButton1Click:Connect(function()
     rightHeld = false
     lockedTarget = nil
@@ -451,10 +479,14 @@ close.MouseButton1Click:Connect(function()
     UIS.MouseBehavior = Enum.MouseBehavior.Default
     stopFly()
 
-    RunService:UnbindFromRenderStep("HacksAimLock")
+    RunService:UnbindFromRenderStep("HacksAimHeadLock")
 
     for plr in pairs(highlights) do
         removeESP(plr)
+    end
+
+    for _, connection in ipairs(connections) do
+        connection:Disconnect()
     end
 
     gui:Destroy()
