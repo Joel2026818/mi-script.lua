@@ -1,0 +1,52 @@
+
+-- CONTROL SERVER
+-- Teletransporte validado por servidor
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local event = ReplicatedStorage:FindFirstChild("ControlEvent")
+
+if not event then
+    event = Instance.new("RemoteEvent")
+    event.Name = "ControlEvent"
+    event.Parent = ReplicatedStorage
+end
+
+local cooldown = {}
+
+event.OnServerEvent:Connect(function(player, action, targetName)
+    if action ~= "Teleport" then return end
+    if typeof(targetName) ~= "string" then return end
+
+    if cooldown[player] and os.clock() - cooldown[player] < 3 then
+        return
+    end
+
+    local target = Players:FindFirstChild(targetName)
+
+    if not target or target == player then return end
+
+    local character = player.Character
+    local targetCharacter = target.Character
+
+    if not character or not targetCharacter then return end
+
+    local root = character:FindFirstChild("HumanoidRootPart")
+    local targetRoot = targetCharacter:FindFirstChild("HumanoidRootPart")
+
+    if not root or not targetRoot then return end
+
+    -- Comprobación básica de proximidad para esta experiencia.
+    if (root.Position - targetRoot.Position).Magnitude > 300 then
+        return
+    end
+
+    cooldown[player] = os.clock()
+
+    root.CFrame = targetRoot.CFrame * CFrame.new(0, 0, 4)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    cooldown[player] = nil
+end)
