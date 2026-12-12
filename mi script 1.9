@@ -1,7 +1,6 @@
 
 --========================================
---             HACKS AIM
---          LOCAL SCRIPT COMPLETO
+-- HACKS AIM - SCRIPT COMPLETO
 --========================================
 
 local Players = game:GetService("Players")
@@ -13,13 +12,13 @@ local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 
 local character, humanoid, root
-local selectedTeam = nil
+local selectedTeam
 local espEnabled = false
 local lockEnabled = false
-local lockedPlayer = nil
+local lockedPlayer
 local flying = false
-local flySpeed = 55
-local savedHighlights = {}
+local highlights = {}
+local flyVelocity, flyGyro
 
 local function getCharacter()
     character = player.Character or player.CharacterAdded:Wait()
@@ -33,10 +32,13 @@ player.CharacterAdded:Connect(function()
     task.wait(0.5)
     getCharacter()
     lockedPlayer = nil
+    if flying then
+        flying = false
+    end
 end)
 
 --========================================
--- INTERFAZ
+-- GUI
 --========================================
 
 local gui = Instance.new("ScreenGui")
@@ -45,20 +47,19 @@ gui.ResetOnSpawn = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local main = Instance.new("Frame")
-main.Size = UDim2.fromOffset(280, 460)
+main.Size = UDim2.fromOffset(290, 440)
 main.Position = UDim2.new(0, 30, 0.25, 0)
 main.BackgroundColor3 = Color3.fromRGB(12, 17, 30)
 main.BorderSizePixel = 0
 main.Active = true
 main.Draggable = true
 main.Parent = gui
-
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
 
-local border = Instance.new("UIStroke")
-border.Color = Color3.fromRGB(0, 140, 255)
-border.Thickness = 2
-border.Parent = main
+local outline = Instance.new("UIStroke")
+outline.Color = Color3.fromRGB(0, 145, 255)
+outline.Thickness = 2
+outline.Parent = main
 
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -85, 0, 42)
@@ -67,7 +68,7 @@ title.BackgroundTransparency = 1
 title.Text = "HACKS AIM"
 title.TextColor3 = Color3.fromRGB(0, 170, 255)
 title.Font = Enum.Font.GothamBold
-title.TextSize = 20
+title.TextSize = 21
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
 
@@ -75,7 +76,7 @@ local close = Instance.new("TextButton")
 close.Size = UDim2.fromOffset(30, 30)
 close.Position = UDim2.new(1, -38, 0, 6)
 close.Text = "X"
-close.TextColor3 = Color3.new(1, 1, 1)
+close.TextColor3 = Color3.new(1,1,1)
 close.BackgroundColor3 = Color3.fromRGB(180, 35, 45)
 close.Font = Enum.Font.GothamBold
 close.Parent = main
@@ -85,7 +86,7 @@ local minimize = Instance.new("TextButton")
 minimize.Size = UDim2.fromOffset(30, 30)
 minimize.Position = UDim2.new(1, -73, 0, 6)
 minimize.Text = "-"
-minimize.TextColor3 = Color3.new(1, 1, 1)
+minimize.TextColor3 = Color3.new(1,1,1)
 minimize.BackgroundColor3 = Color3.fromRGB(30, 90, 150)
 minimize.Font = Enum.Font.GothamBold
 minimize.TextSize = 20
@@ -96,7 +97,7 @@ local circle = Instance.new("TextButton")
 circle.Size = UDim2.fromOffset(55, 55)
 circle.Position = UDim2.new(0, 30, 0.5, 0)
 circle.Text = "HA"
-circle.TextColor3 = Color3.new(1, 1, 1)
+circle.TextColor3 = Color3.new(1,1,1)
 circle.BackgroundColor3 = Color3.fromRGB(0, 100, 210)
 circle.Font = Enum.Font.GothamBold
 circle.TextSize = 18
@@ -126,8 +127,8 @@ container.Position = UDim2.fromOffset(10, 48)
 container.BackgroundTransparency = 1
 container.BorderSizePixel = 0
 container.ScrollBarThickness = 4
-container.CanvasSize = UDim2.new(0, 0, 0, 0)
 container.AutomaticCanvasSize = Enum.AutomaticSize.Y
+container.CanvasSize = UDim2.new(0,0,0,0)
 container.Parent = main
 
 local layout = Instance.new("UIListLayout")
@@ -135,47 +136,40 @@ layout.Padding = UDim.new(0, 7)
 layout.Parent = container
 
 local function makeButton(text)
-    local button = Instance.new("TextButton")
-    button.Size = UDim2.new(1, -5, 0, 36)
-    button.BackgroundColor3 = Color3.fromRGB(20, 65, 110)
-    button.TextColor3 = Color3.new(1, 1, 1)
-    button.Font = Enum.Font.GothamBold
-    button.TextSize = 13
-    button.Text = text
-    button.Parent = container
-
-    Instance.new("UICorner", button).CornerRadius = UDim.new(0, 7)
-
-    return button
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -5, 0, 36)
+    b.BackgroundColor3 = Color3.fromRGB(20, 65, 110)
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 13
+    b.Text = text
+    b.Parent = container
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+    return b
 end
 
 --========================================
--- SELECTOR DE EQUIPOS
+-- EQUIPOS
 --========================================
 
 local teamButton = makeButton("EQUIPO: NINGUNO")
 
-local function selectNextTeam()
+teamButton.MouseButton1Click:Connect(function()
     local list = Teams:GetTeams()
 
     if #list == 0 then
+        teamButton.Text = "NO HAY EQUIPOS"
         selectedTeam = nil
-        teamButton.Text = "EQUIPO: SIN EQUIPOS"
         return
     end
 
     local index = table.find(list, selectedTeam) or 0
     index += 1
-
-    if index > #list then
-        index = 1
-    end
+    if index > #list then index = 1 end
 
     selectedTeam = list[index]
     teamButton.Text = "EQUIPO: " .. selectedTeam.Name
-end
-
-teamButton.MouseButton1Click:Connect(selectNextTeam)
+end)
 
 --========================================
 -- ESP
@@ -186,27 +180,21 @@ local espButton = makeButton("ESP: OFF")
 local function updateESP()
     for _, other in ipairs(Players:GetPlayers()) do
         if other ~= player and other.Character then
-            local highlight = savedHighlights[other]
+            local h = highlights[other]
 
-            if not highlight or highlight.Parent ~= other.Character then
-                if highlight then
-                    highlight:Destroy()
-                end
-
-                highlight = Instance.new("Highlight")
-                highlight.Parent = other.Character
-                savedHighlights[other] = highlight
+            if not h or h.Parent ~= other.Character then
+                if h then h:Destroy() end
+                h = Instance.new("Highlight")
+                h.Parent = other.Character
+                highlights[other] = h
             end
 
-            highlight.Enabled = espEnabled
-
-            local color = other.Team
+            h.Enabled = espEnabled
+            h.FillColor = other.Team
                 and other.Team.TeamColor.Color
                 or Color3.fromRGB(255, 60, 60)
-
-            highlight.FillColor = color
-            highlight.OutlineColor = color
-            highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            h.OutlineColor = h.FillColor
+            h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
         end
     end
 end
@@ -218,9 +206,9 @@ espButton.MouseButton1Click:Connect(function()
 end)
 
 Players.PlayerRemoving:Connect(function(other)
-    if savedHighlights[other] then
-        savedHighlights[other]:Destroy()
-        savedHighlights[other] = nil
+    if highlights[other] then
+        highlights[other]:Destroy()
+        highlights[other] = nil
     end
 end)
 
@@ -230,36 +218,22 @@ end)
 
 local lockButton = makeButton("BLOQUEO DE CAMARA: OFF")
 
-lockButton.MouseButton1Click:Connect(function()
-    lockEnabled = not lockEnabled
-    lockedPlayer = nil
-
-    lockButton.Text = "BLOQUEO DE CAMARA: " ..
-        (lockEnabled and "ON" or "OFF")
-end)
-
 local function getClosestTarget()
-    if not root or not selectedTeam then
-        return nil
-    end
+    if not root or not selectedTeam then return nil end
 
-    local closest = nil
-    local shortestDistance = math.huge
+    local closest
+    local shortest = math.huge
 
     for _, other in ipairs(Players:GetPlayers()) do
         if other ~= player and other.Team == selectedTeam then
-            local otherCharacter = other.Character
-            local otherRoot = otherCharacter
-                and otherCharacter:FindFirstChild("HumanoidRootPart")
+            local c = other.Character
+            local r = c and c:FindFirstChild("HumanoidRootPart")
+            local h = c and c:FindFirstChildOfClass("Humanoid")
 
-            local otherHumanoid = otherCharacter
-                and otherCharacter:FindFirstChildOfClass("Humanoid")
-
-            if otherRoot and otherHumanoid and otherHumanoid.Health > 0 then
-                local distance = (root.Position - otherRoot.Position).Magnitude
-
-                if distance < shortestDistance then
-                    shortestDistance = distance
+            if r and h and h.Health > 0 then
+                local distance = (root.Position - r.Position).Magnitude
+                if distance < shortest then
+                    shortest = distance
                     closest = other
                 end
             end
@@ -268,6 +242,13 @@ local function getClosestTarget()
 
     return closest
 end
+
+lockButton.MouseButton1Click:Connect(function()
+    lockEnabled = not lockEnabled
+    lockedPlayer = nil
+    lockButton.Text = "BLOQUEO DE CAMARA: " ..
+        (lockEnabled and "ON" or "OFF")
+end)
 
 UIS.InputBegan:Connect(function(input, processed)
     if processed then return end
@@ -289,26 +270,21 @@ end)
 --========================================
 
 local flyButton = makeButton("VUELO: OFF")
-local bodyVelocity
-local bodyGyro
 
 local function stopFly()
     flying = false
 
-    if bodyVelocity then
-        bodyVelocity:Destroy()
-        bodyVelocity = nil
+    if flyVelocity then
+        flyVelocity:Destroy()
+        flyVelocity = nil
     end
 
-    if bodyGyro then
-        bodyGyro:Destroy()
-        bodyGyro = nil
+    if flyGyro then
+        flyGyro:Destroy()
+        flyGyro = nil
     end
 
-    if humanoid then
-        humanoid.PlatformStand = false
-    end
-
+    if humanoid then humanoid.PlatformStand = false end
     flyButton.Text = "VUELO: OFF"
 end
 
@@ -317,15 +293,15 @@ local function startFly()
 
     flying = true
 
-    bodyVelocity = Instance.new("BodyVelocity")
-    bodyVelocity.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-    bodyVelocity.Velocity = Vector3.zero
-    bodyVelocity.Parent = root
+    flyVelocity = Instance.new("BodyVelocity")
+    flyVelocity.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+    flyVelocity.Velocity = Vector3.zero
+    flyVelocity.Parent = root
 
-    bodyGyro = Instance.new("BodyGyro")
-    bodyGyro.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
-    bodyGyro.P = 10000
-    bodyGyro.Parent = root
+    flyGyro = Instance.new("BodyGyro")
+    flyGyro.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+    flyGyro.P = 10000
+    flyGyro.Parent = root
 
     flyButton.Text = "VUELO: ON"
 end
@@ -350,7 +326,6 @@ teleportMenu.BackgroundColor3 = Color3.fromRGB(12, 17, 30)
 teleportMenu.BorderSizePixel = 0
 teleportMenu.Visible = false
 teleportMenu.Parent = container
-
 Instance.new("UICorner", teleportMenu).CornerRadius = UDim.new(0, 8)
 
 local teleportLayout = Instance.new("UIListLayout")
@@ -358,114 +333,93 @@ teleportLayout.Padding = UDim.new(0, 5)
 teleportLayout.Parent = teleportMenu
 
 local destinations = {
-    {
-        name = "BASE CRIMINAL",
-        position = CFrame.new(-920.5, 92.2, 2138.3)
-    },
-    {
-        name = "BASE POLICIA",
-        position = CFrame.new(835, 100, 2268)
-    },
-    {
-        name = "PATIO",
-        position = CFrame.new(780, 98, 2459)
-    }
+    {"BASE CRIMINAL", CFrame.new(-920.5, 92.2, 2138.3)},
+    {"BASE POLICIA", CFrame.new(835, 100, 2268)},
+    {"PATIO", CFrame.new(780, 98, 2459)}
 }
 
 for _, destination in ipairs(destinations) do
-    local button = Instance.new("TextButton")
-    button.Size = UDim2.new(1, -8, 0, 36)
-    button.BackgroundColor3 = Color3.fromRGB(20, 65, 110)
-    button.TextColor3 = Color3.new(1, 1, 1)
-    button.Font = Enum.Font.GothamBold
-    button.TextSize = 13
-    button.Text = destination.name
-    button.Parent = teleportMenu
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -8, 0, 36)
+    b.BackgroundColor3 = Color3.fromRGB(20, 65, 110)
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 13
+    b.Text = destination[1]
+    b.Parent = teleportMenu
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
 
-    Instance.new("UICorner", button).CornerRadius = UDim.new(0, 7)
+    b.MouseButton1Click:Connect(function()
+        local c = player.Character
+        local r = c and c:FindFirstChild("HumanoidRootPart")
 
-    button.MouseButton1Click:Connect(function()
-        local currentCharacter = player.Character
-        local currentRoot = currentCharacter
-            and currentCharacter:FindFirstChild("HumanoidRootPart")
-
-        if currentRoot then
-            currentRoot.CFrame = destination.position
-            currentRoot.AssemblyLinearVelocity = Vector3.zero
+        if r then
+            r.CFrame = destination[2]
+            r.AssemblyLinearVelocity = Vector3.zero
         end
     end)
 end
 
 teleportButton.MouseButton1Click:Connect(function()
     teleportMenu.Visible = not teleportMenu.Visible
-
     teleportButton.Text = teleportMenu.Visible
         and "TELETRANSPORTACIONES: CERRAR"
         or "TELETRANSPORTACIONES: ABRIR"
 end)
 
 --========================================
--- ACTUALIZACION GENERAL
+-- ACTUALIZACION
 --========================================
 
 RunService.RenderStepped:Connect(function()
     if not character or not root then return end
 
-    if lockedPlayer
-        and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
-
-        local targetCharacter = lockedPlayer.Character
-        local head = targetCharacter
-            and targetCharacter:FindFirstChild("Head")
+    if lockedPlayer and UIS:IsMouseButtonPressed(
+        Enum.UserInputType.MouseButton2
+    ) then
+        local c = lockedPlayer.Character
+        local head = c and c:FindFirstChild("Head")
 
         if head then
-            local desired = CFrame.lookAt(
-                camera.CFrame.Position,
-                head.Position
+            camera.CFrame = camera.CFrame:Lerp(
+                CFrame.lookAt(camera.CFrame.Position, head.Position),
+                0.2
             )
-
-            camera.CFrame = camera.CFrame:Lerp(desired, 0.2)
         else
             lockedPlayer = nil
         end
     end
 
-    if flying and bodyVelocity and bodyGyro then
+    if flying and flyVelocity and flyGyro then
         local direction = Vector3.zero
 
         if UIS:IsKeyDown(Enum.KeyCode.W) then
             direction += camera.CFrame.LookVector
         end
-
         if UIS:IsKeyDown(Enum.KeyCode.S) then
             direction -= camera.CFrame.LookVector
         end
-
         if UIS:IsKeyDown(Enum.KeyCode.A) then
             direction -= camera.CFrame.RightVector
         end
-
         if UIS:IsKeyDown(Enum.KeyCode.D) then
             direction += camera.CFrame.RightVector
         end
-
         if UIS:IsKeyDown(Enum.KeyCode.Space) then
             direction += Vector3.yAxis
         end
-
         if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
             direction -= Vector3.yAxis
         end
 
-        bodyVelocity.Velocity =
-            direction.Magnitude > 0
-            and direction.Unit * flySpeed
+        flyVelocity.Velocity = direction.Magnitude > 0
+            and direction.Unit * 55
             or Vector3.zero
 
-        bodyGyro.CFrame = camera.CFrame
+        flyGyro.CFrame = camera.CFrame
     end
 
     updateESP()
 end)
 
-print("HACKS AIM CARGADO CORRECTAMENTE")
+print("HACKS AIM CARGADO")
