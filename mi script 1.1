@@ -1,0 +1,384 @@
+
+-- FUTURISTIC CONTROL PANEL
+-- LocalScript - StarterPlayerScripts
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local flying = false
+local noclip = false
+local esp = false
+local aimEnabled = false
+local aiming = false
+local closed = false
+
+local flySpeed = 55
+local highlights = {}
+
+-- GUI
+local gui = Instance.new("ScreenGui")
+gui.Name = "FuturisticPanel"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 100
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local main = Instance.new("Frame")
+main.Size = UDim2.fromOffset(270, 350)
+main.Position = UDim2.new(0.5, -135, 0.5, -175)
+main.BackgroundColor3 = Color3.fromRGB(10, 15, 27)
+main.BorderSizePixel = 0
+main.Parent = gui
+
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(0, 170, 255)
+stroke.Thickness = 2
+stroke.Parent = main
+
+-- HEADER
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 45)
+header.BackgroundColor3 = Color3.fromRGB(15, 30, 52)
+header.BorderSizePixel = 0
+header.Parent = main
+
+Instance.new("UICorner", header).CornerRadius = UDim.new(0, 12)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -90, 1, 0)
+title.Position = UDim2.fromOffset(12, 0)
+title.BackgroundTransparency = 1
+title.Text = "CONTROL PANEL"
+title.TextColor3 = Color3.fromRGB(0, 190, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 16
+title.Parent = header
+
+local function makeButton(parent, text, position, size)
+    local button = Instance.new("TextButton")
+    button.Size = size
+    button.Position = position
+    button.BackgroundColor3 = Color3.fromRGB(20, 35, 58)
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.Text = text
+    button.Font = Enum.Font.GothamBold
+    button.TextSize = 13
+    button.BorderSizePixel = 0
+    button.Parent = parent
+
+    Instance.new("UICorner", button).CornerRadius = UDim.new(0, 7)
+
+    return button
+end
+
+local minimize = makeButton(
+    header, "-", UDim2.new(1, -65, 0, 7),
+    UDim2.fromOffset(25, 30)
+)
+
+local close = makeButton(
+    header, "X", UDim2.new(1, -33, 0, 7),
+    UDim2.fromOffset(25, 30)
+)
+
+-- FLOATING CIRCLE
+local circle = makeButton(
+    gui, "CP", UDim2.new(0, 30, 0.5, 0),
+    UDim2.fromOffset(55, 55)
+)
+
+circle.Visible = false
+circle.BackgroundColor3 = Color3.fromRGB(0, 100, 190)
+circle.TextSize = 17
+
+Instance.new("UICorner", circle).CornerRadius = UDim.new(1, 0)
+
+-- DRAG SYSTEM
+local function makeDraggable(object, handle)
+    local dragging = false
+    local dragStart
+    local startPosition
+
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPosition = object.Position
+        end
+    end)
+
+    UIS.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - dragStart
+
+            object.Position = UDim2.new(
+                startPosition.X.Scale,
+                startPosition.X.Offset + delta.X,
+                startPosition.Y.Scale,
+                startPosition.Y.Offset + delta.Y
+            )
+        end
+    end)
+
+    UIS.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+end
+
+makeDraggable(main, header)
+makeDraggable(circle, circle)
+
+-- MINIMIZE / RESTORE
+minimize.MouseButton1Click:Connect(function()
+    main.Visible = false
+    circle.Visible = true
+end)
+
+circle.MouseButton1Click:Connect(function()
+    main.Visible = true
+    circle.Visible = false
+end)
+
+-- CLOSE
+close.MouseButton1Click:Connect(function()
+    closed = true
+    gui:Destroy()
+end)
+
+-- BUTTONS
+local function createToggle(text, y, callback)
+    local button = makeButton(
+        main,
+        text .. " : OFF",
+        UDim2.fromOffset(15, y),
+        UDim2.new(1, -30, 0, 38)
+    )
+
+    local enabled = false
+
+    button.MouseButton1Click:Connect(function()
+        enabled = not enabled
+
+        button.Text = text .. (enabled and " : ON" or " : OFF")
+
+        button.BackgroundColor3 = enabled
+            and Color3.fromRGB(0, 100, 170)
+            or Color3.fromRGB(20, 35, 58)
+
+        callback(enabled)
+    end)
+
+    return button
+end
+
+createToggle("VOLAR", 60, function(value)
+    flying = value
+end)
+
+createToggle("NOCLIP", 105, function(value)
+    noclip = value
+end)
+
+createToggle("TEAM ESP", 150, function(value)
+    esp = value
+end)
+
+createToggle("CAMERA ASSIST", 195, function(value)
+    aimEnabled = value
+    aiming = false
+end)
+
+local info = Instance.new("TextLabel")
+info.Size = UDim2.new(1, -20, 0, 50)
+info.Position = UDim2.fromOffset(10, 245)
+info.BackgroundTransparency = 1
+info.Text = "CAMERA ASSIST:\nActiva ON + mantén clic derecho"
+info.TextColor3 = Color3.fromRGB(130, 190, 230)
+info.Font = Enum.Font.Gotham
+info.TextSize = 11
+info.Parent = main
+
+-- CAMERA ASSIST INPUT
+UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+
+    if input.UserInputType == Enum.UserInputType.MouseButton2
+        and aimEnabled then
+        aiming = true
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        aiming = false
+    end
+end)
+
+-- CAMERA TARGET
+local function getTarget()
+    local bestPlayer = nil
+    local bestDistance = math.huge
+
+    for _, other in ipairs(Players:GetPlayers()) do
+        if other ~= player
+            and other.Team ~= player.Team
+            and other.Character
+            and other.Character:FindFirstChild("HumanoidRootPart") then
+
+            local root = other.Character.HumanoidRootPart
+            local position, visible =
+                camera:WorldToViewportPoint(root.Position)
+
+            if visible then
+                local mouse = UIS:GetMouseLocation()
+                local distance =
+                    (Vector2.new(position.X, position.Y) - mouse).Magnitude
+
+                if distance < bestDistance then
+                    bestDistance = distance
+                    bestPlayer = other
+                end
+            end
+        end
+    end
+
+    return bestPlayer
+end
+
+-- TEAM ESP
+local function updateESP()
+    for _, other in ipairs(Players:GetPlayers()) do
+        if other ~= player and other.Character then
+            local highlight = highlights[other]
+
+            if not highlight or highlight.Parent ~= other.Character then
+                if highlight then highlight:Destroy() end
+
+                highlight = Instance.new("Highlight")
+                highlight.Parent = other.Character
+                highlights[other] = highlight
+            end
+
+            highlight.Enabled = esp
+
+            if other.Team then
+                highlight.FillColor = other.Team.TeamColor.Color
+            else
+                highlight.FillColor = Color3.fromRGB(180, 180, 180)
+            end
+
+            highlight.OutlineColor = Color3.new(1, 1, 1)
+            highlight.FillTransparency = 0.45
+        end
+    end
+end
+
+-- MAIN LOOP
+RunService.RenderStepped:Connect(function()
+    if closed then return end
+
+    updateESP()
+
+    if aiming and aimEnabled then
+        local target = getTarget()
+
+        if target and target.Character then
+            local root =
+                target.Character:FindFirstChild("HumanoidRootPart")
+
+            if root then
+                local desired = CFrame.lookAt(
+                    camera.CFrame.Position,
+                    root.Position
+                )
+
+                camera.CFrame = camera.CFrame:Lerp(desired, 0.18)
+            end
+        end
+    end
+end)
+
+-- NOCLIP
+RunService.Stepped:Connect(function()
+    if noclip and player.Character then
+        for _, part in ipairs(player.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+end)
+
+-- FLY
+local flyConnection
+
+local function stopFly()
+    flying = false
+
+    if flyConnection then
+        flyConnection:Disconnect()
+        flyConnection = nil
+    end
+end
+
+local function startFly()
+    local character = player.Character
+    if not character then return end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local root = character:FindFirstChild("HumanoidRootPart")
+
+    if not humanoid or not root then return end
+
+    flyConnection = RunService.RenderStepped:Connect(function()
+        if not flying or not root.Parent then
+            stopFly()
+            return
+        end
+
+        local direction = Vector3.zero
+
+        if UIS:IsKeyDown(Enum.KeyCode.W) then
+            direction += camera.CFrame.LookVector
+        end
+        if UIS:IsKeyDown(Enum.KeyCode.S) then
+            direction -= camera.CFrame.LookVector
+        end
+        if UIS:IsKeyDown(Enum.KeyCode.A) then
+            direction -= camera.CFrame.RightVector
+        end
+        if UIS:IsKeyDown(Enum.KeyCode.D) then
+            direction += camera.CFrame.RightVector
+        end
+        if UIS:IsKeyDown(Enum.KeyCode.Space) then
+            direction += Vector3.yAxis
+        end
+        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+            direction -= Vector3.yAxis
+        end
+
+        root.AssemblyLinearVelocity =
+            direction.Magnitude > 0
+            and direction.Unit * flySpeed
+            or Vector3.zero
+    end)
+end
+
+RunService.Heartbeat:Connect(function()
+    if flying and not flyConnection then
+        startFly()
+    elseif not flying and flyConnection then
+        stopFly()
+    end
+end)
+
+print("Futuristic Control Panel loaded!")
+
+
