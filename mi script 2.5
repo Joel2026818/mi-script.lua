@@ -1,0 +1,463 @@
+
+-- HACKS DE TEMU
+-- LocalScript en StarterPlayer > StarterPlayerScripts
+
+local Players = game:GetService("Players")
+local Teams = game:GetService("Teams")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+local camera = workspace.CurrentCamera
+
+local selectedTeam
+local teamIndex = 0
+local espEnabled = true
+local cameraEnabled = false
+local flying = false
+local autoEnabled = false
+local lockedPlayer
+local highlights = {}
+local flyConnection
+
+-- GUI PRINCIPAL
+local gui = Instance.new("ScreenGui")
+gui.Name = "HACKS DE TEMU"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local main = Instance.new("Frame")
+main.Size = UDim2.fromOffset(300, 440)
+main.Position = UDim2.new(0, 30, 0.2, 0)
+main.BackgroundColor3 = Color3.fromRGB(10, 13, 23)
+main.Active = true
+main.Draggable = true
+main.Parent = gui
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
+
+local border = Instance.new("UIStroke", main)
+border.Color = Color3.fromRGB(0, 145, 255)
+border.Thickness = 2
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -80, 0, 38)
+title.BackgroundTransparency = 1
+title.Text = "HACKS DE TEMU"
+title.TextColor3 = Color3.fromRGB(0, 170, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 18
+title.Parent = main
+
+local function makeButton(parent, text, size, position)
+    local b = Instance.new("TextButton")
+    b.Size = size
+    b.Position = position
+    b.BackgroundColor3 = Color3.fromRGB(20, 40, 65)
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Text = text
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 13
+    b.BorderSizePixel = 0
+    b.Parent = parent
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+    return b
+end
+
+local close = makeButton(main, "X", UDim2.fromOffset(28, 27), UDim2.new(1, -33, 0, 5))
+local minimize = makeButton(main, "_", UDim2.fromOffset(28, 27), UDim2.new(1, -65, 0, 5))
+
+local floating = makeButton(gui, "TEMU", UDim2.fromOffset(65, 48), UDim2.new(0, 20, 0.5, 0))
+floating.Visible = false
+
+close.MouseButton1Click:Connect(function()
+    gui:Destroy()
+end)
+
+minimize.MouseButton1Click:Connect(function()
+    main.Visible = false
+    floating.Visible = true
+end)
+
+floating.MouseButton1Click:Connect(function()
+    main.Visible = true
+    floating.Visible = false
+end)
+
+local scroll = Instance.new("ScrollingFrame")
+scroll.Position = UDim2.fromOffset(6, 42)
+scroll.Size = UDim2.new(1, -12, 1, -48)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 4
+scroll.Parent = main
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 6)
+layout.Parent = scroll
+
+layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    scroll.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y + 10)
+end)
+
+local function add(text, callback)
+    local b = makeButton(scroll, text, UDim2.new(1, -5, 0, 35), UDim2.new())
+    b.MouseButton1Click:Connect(callback)
+    return b
+end
+
+local function root(p)
+    return p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+end
+
+local function humanoid(p)
+    return p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+end
+
+-- SELECTOR DE EQUIPOS
+local teamButton
+teamButton = add("EQUIPO: SELECCIONAR", function()
+    local list = Teams:GetTeams()
+    if #list == 0 then return end
+
+    teamIndex = teamIndex % #list + 1
+    selectedTeam = list[teamIndex]
+    teamButton.Text = "EQUIPO: " .. selectedTeam.Name
+end)
+
+-- ESP
+local function removeESP(p)
+    if highlights[p] then
+        highlights[p]:Destroy()
+        highlights[p] = nil
+    end
+end
+
+local function updateESP()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p == player or not p.Character then
+            removeESP(p)
+        elseif espEnabled then
+            if not highlights[p] or highlights[p].Parent ~= p.Character then
+                removeESP(p)
+                local h = Instance.new("Highlight")
+                h.Adornee = p.Character
+                h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                h.Parent = p.Character
+                highlights[p] = h
+            end
+
+            local color = p.Team and p.Team.TeamColor.Color
+                or Color3.new(1, 1, 1)
+
+            highlights[p].FillColor = color
+            highlights[p].OutlineColor = color
+            highlights[p].FillTransparency = 0.65
+        else
+            removeESP(p)
+        end
+    end
+end
+
+add("ESP: ACTIVAR / DESACTIVAR", function()
+    espEnabled = not espEnabled
+    updateESP()
+end)
+
+-- MIRADOR
+local function nearestPlayer()
+    local myRoot = root(player)
+    if not myRoot or not selectedTeam then return nil end
+
+    local nearest, distance = nil, math.huge
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Team == selectedTeam then
+            local r = root(p)
+            local h = humanoid(p)
+
+            if r and h and h.Health > 0 then
+                local d = (r.Position - myRoot.Position).Magnitude
+                if d < distance then
+                    nearest, distance = p, d
+                end
+            end
+        end
+    end
+
+    return nearest
+end
+
+add("MIRADOR: ACTIVAR / DESACTIVAR", function()
+    cameraEnabled = not cameraEnabled
+    lockedPlayer = nil
+end)
+
+UIS.InputBegan:Connect(function(input, processed)
+    if not processed and input.UserInputType == Enum.UserInputType.MouseButton2 and cameraEnabled then
+        lockedPlayer = nearestPlayer()
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        lockedPlayer = nil
+    end
+end)
+
+RunService:BindToRenderStep("TemuCamera", Enum.RenderPriority.Camera.Value + 1, function()
+    if not cameraEnabled or not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+        return
+    end
+
+    if lockedPlayer then
+        local head = lockedPlayer.Character and lockedPlayer.Character:FindFirstChild("Head")
+        if head then
+            camera.CFrame = CFrame.lookAt(camera.CFrame.Position, head.Position)
+        else
+            lockedPlayer = nil
+        end
+    end
+end)
+
+-- VUELO
+local function stopFly()
+    flying = false
+
+    if flyConnection then
+        flyConnection:Disconnect()
+        flyConnection = nil
+    end
+
+    local r = root(player)
+    if r then
+        r.AssemblyLinearVelocity = Vector3.zero
+    end
+end
+
+local function startFly()
+    if flying then return end
+    flying = true
+
+    flyConnection = RunService.Heartbeat:Connect(function()
+        local r = root(player)
+        local h = humanoid(player)
+        if not r or not h then return end
+
+        local vertical = 0
+        if UIS:IsKeyDown(Enum.KeyCode.Space) then vertical += 1 end
+        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then vertical -= 1 end
+
+        r.AssemblyLinearVelocity =
+            h.MoveDirection * 65 + Vector3.new(0, vertical * 65, 0)
+    end)
+end
+
+add("VUELO: ACTIVAR / DESACTIVAR", function()
+    if flying then stopFly() else startFly() end
+end)
+
+-- AUTO: DETECTA JUGADOR BAJO EL CURSOR
+-- Activa la herramienta equipada; no fabrica un evento físico de mouse.
+local function playerUnderCursor()
+    local target = mouse.Target
+    if not target then return nil end
+
+    local model = target:FindFirstAncestorOfClass("Model")
+    if not model then return nil end
+
+    local p = Players:GetPlayerFromCharacter(model)
+
+    if p and p ~= player and p.Team == selectedTeam then
+        return p
+    end
+
+    return nil
+end
+
+add("AUTO: ACTIVAR / DESACTIVAR", function()
+    autoEnabled = not autoEnabled
+end)
+
+local lastClick = 0
+
+RunService.Heartbeat:Connect(function()
+    if not autoEnabled or not selectedTeam then return end
+    if os.clock() - lastClick < 0.1 then return end
+
+    local target = playerUnderCursor()
+    if not target then return end
+
+    local char = player.Character
+    local tool = char and char:FindFirstChildOfClass("Tool")
+
+    if tool then
+        lastClick = os.clock()
+        tool:Activate()
+    end
+end)
+
+-- LUGARES
+local places = {
+    {"PATIO", CFrame.new(780, 98, 2459)},
+    {"BASE CRIMINAL", CFrame.new(-920.5, 92.2, 2138.3)},
+    {"BASE POLICIA", CFrame.new(835, 100, 2268)}
+}
+
+local placesFrame = Instance.new("Frame")
+placesFrame.Size = UDim2.fromOffset(210, 150)
+placesFrame.Position = UDim2.new(1, 8, 0, 40)
+placesFrame.BackgroundColor3 = Color3.fromRGB(10, 20, 35)
+placesFrame.Visible = false
+placesFrame.Parent = main
+Instance.new("UICorner", placesFrame).CornerRadius = UDim.new(0, 8)
+
+local placesLayout = Instance.new("UIListLayout")
+placesLayout.Padding = UDim.new(0, 5)
+placesLayout.Parent = placesFrame
+
+for _, place in ipairs(places) do
+    local b = makeButton(
+        placesFrame,
+        place[1],
+        UDim2.new(1, -8, 0, 40),
+        UDim2.new()
+    )
+
+    b.MouseButton1Click:Connect(function()
+        local r = root(player)
+        if r then r.CFrame = place[2] end
+    end)
+end
+
+add("LUGARES: ABRIR / CERRAR", function()
+    placesFrame.Visible = not placesFrame.Visible
+end)
+
+-- PANEL DE JUGADORES
+local panel = Instance.new("Frame")
+panel.Size = UDim2.fromOffset(220, 300)
+panel.Position = UDim2.new(1, 10, 0, 0)
+panel.BackgroundColor3 = Color3.fromRGB(10, 15, 25)
+panel.Active = true
+panel.Draggable = true
+panel.Visible = false
+panel.Parent = main
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 9)
+
+local panelTitle = Instance.new("TextLabel")
+panelTitle.Size = UDim2.new(1, -35, 0, 32)
+panelTitle.BackgroundTransparency = 1
+panelTitle.Text = "JUGADORES"
+panelTitle.TextColor3 = Color3.fromRGB(0, 170, 255)
+panelTitle.Font = Enum.Font.GothamBold
+panelTitle.Parent = panel
+
+local panelClose = makeButton(
+    panel,
+    "X",
+    UDim2.fromOffset(28, 25),
+    UDim2.new(1, -31, 0, 3)
+)
+
+panelClose.MouseButton1Click:Connect(function()
+    panel.Visible = false
+end)
+
+local playerScroll = Instance.new("ScrollingFrame")
+playerScroll.Position = UDim2.fromOffset(5, 35)
+playerScroll.Size = UDim2.new(1, -10, 1, -40)
+playerScroll.BackgroundTransparency = 1
+playerScroll.BorderSizePixel = 0
+playerScroll.ScrollBarThickness = 4
+playerScroll.Parent = panel
+
+local playerLayout = Instance.new("UIListLayout")
+playerLayout.Padding = UDim.new(0, 5)
+playerLayout.Parent = playerScroll
+
+playerLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    playerScroll.CanvasSize = UDim2.fromOffset(
+        0,
+        playerLayout.AbsoluteContentSize.Y + 8
+    )
+end)
+
+local function refreshPlayers()
+    for _, child in ipairs(playerScroll:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then
+            local b = makeButton(
+                playerScroll,
+                p.Name,
+                UDim2.new(1, -5, 0, 32),
+                UDim2.new()
+            )
+
+            b.MouseButton1Click:Connect(function()
+                local targetRoot = root(p)
+                local myRoot = root(player)
+
+                if targetRoot and myRoot then
+                    myRoot.CFrame = targetRoot.CFrame * CFrame.new(0, 0, 4)
+                end
+            end)
+        end
+    end
+end
+
+add("JUGADORES: ABRIR / CERRAR", function()
+    panel.Visible = not panel.Visible
+    refreshPlayers()
+end)
+
+Players.PlayerAdded:Connect(function(p)
+    p.CharacterAdded:Connect(function()
+        task.wait(1)
+        refreshPlayers()
+        updateESP()
+    end)
+
+    refreshPlayers()
+end)
+
+Players.PlayerRemoving:Connect(function(p)
+    removeESP(p)
+
+    if lockedPlayer == p then
+        lockedPlayer = nil
+    end
+
+    refreshPlayers()
+end)
+
+for _, p in ipairs(Players:GetPlayers()) do
+    p.CharacterAdded:Connect(function()
+        task.wait(1)
+        refreshPlayers()
+        updateESP()
+    end)
+end
+
+-- ACTUALIZACIÓN
+task.spawn(function()
+    while gui.Parent do
+        updateESP()
+        task.wait(1)
+    end
+end)
+
+player.CharacterAdded:Connect(function()
+    if flying then stopFly() end
+    task.wait(1)
+    refreshPlayers()
+    updateESP()
+end)
+
+refreshPlayers()
+updateESP()
