@@ -1,0 +1,96 @@
+-- HACKS DE TEMU
+-- LocalScript en StarterPlayer > StarterPlayerScripts
+-- Para probar en tu propia experiencia de Roblox Studio.
+
+local Players = game:GetService("Players")
+local Teams = game:GetService("Teams")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local guiParent = player:WaitForChild("PlayerGui")
+
+-- ESTADOS
+
+local selectedTeam
+local teamIndex = 0
+
+local espEnabled = true
+local cameraEnabled = false
+local flying = false
+local noclipEnabled = false
+local flySpeed = 65
+
+local lockedPlayer
+local followTarget = nil
+local followConnection = nil
+
+local highlights = {}
+local playerConnections = {}
+
+local flyConnection
+local noclipConnection
+
+local originalCollisions = {}
+
+local connections = {}
+
+-- FUNCIONES BÁSICAS
+
+local function root(p)
+    return p.Character
+        and p.Character:FindFirstChild("HumanoidRootPart")
+end
+
+local function humanoid(p)
+    return p.Character
+        and p.Character:FindFirstChildOfClass("Humanoid")
+end
+
+local function disconnectAll(list)
+    for _, connection in ipairs(list) do
+        connection:Disconnect()
+    end
+    table.clear(list)
+end
+
+-- GUI PRINCIPAL
+
+local oldGui = guiParent:FindFirstChild("HACKS DE TEMU")
+if oldGui then
+    oldGui:Destroy()
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "HACKS DE TEMU"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = guiParent
+
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.Size = UDim2.fromOffset(300, 440)
+main.Position = UDim2.new(0, 30, 0.2, 0)
+main.BackgroundColor3 = Color3.fromRGB(10, 13, 23)
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+main.Parent = gui
+
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
+
+local border = Instance.new("UIStroke")
+border.Color = Color3.fromRGB(0, 145, 255)
+border.Thickness = 2
+border.Parent = main
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -80, 0, 38)
+title.Position = UDim2.fromOffset(5, 0)
+title.BackgroundTransparency = 1
+title.Text = "HACKS DE TEMU"
+title.TextColor3 = Color3.fromRGB(0, 170, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 18
+title.ZIndex = 3
