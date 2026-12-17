@@ -1,0 +1,999 @@
+-- HACKS DE TEMU (versión exploit completa)
+-- Pestañas: AMBOIT (EQUIPO + ESP + FOV + ENEMIGO CERCANO + AMBOIT + RAGEBOT)
+--           VUELO / TELEP / JUGAD
+
+local Players = game:GetService("Players")
+local Teams = game:GetService("Teams")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local guiParent = player:WaitForChild("PlayerGui")
+
+-- =========================================================
+-- ESTADOS
+-- =========================================================
+
+local selectedTeam
+local teamIndex = 0
+
+local espEnabled = true
+local cameraEnabled = false
+local flying = false
+local flySpeed = 65
+
+-- ENEMIGO CERCANO
+local nearestEnabled = true
+
+-- RAGEBOT
+local ragebotEnabled = false
+local ragebotKey = Enum.KeyCode.E
+local ragebotRange = 200
+local ragebotCooldown = 0.01
+local ragebotLastShot = 0
+local ragebotFOV = 15
+local ragebotLoopConnection = nil
+local ragebotTarget = nil
+
+-- NUEVAS OPCIONES
+local silentAimEnabled = false
+local leadEnabled = true
+local leadMultiplier = 0.15
+local priorityMode = "NEAREST" -- NEAREST / LOWHP / CROSSHAIR
+local panicKey = Enum.KeyCode.Insert
+local randomizeCooldown = true
+local autoDisableOnDeath = true
+local raycastEnabled = true
+local hitboxExpanderEnabled = false
+local hitboxSize = 15
+
+local lockedPlayer
+local followTarget = nil
+local followConnection = nil
+
+local highlights = {}
+local healthLabels = {}
+local playerConnections = {}
+
+local flyConnection
+local connections = {}
+
+-- =========================================================
+-- FUNCIONES BÁSICAS
+-- =========================================================
+
+local function root(p)
+    return p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+end
+
+local function humanoid(p)
+    return p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+end
+
+local function disconnectAll(list)
+    for _, connection in ipairs(list) do
+        connection:Disconnect()
+    end
+    table.clear(list)
+end
+
+-- =========================================================
+-- GUI PRINCIPAL
+-- =========================================================
+
+local oldGui = guiParent:FindFirstChild("HACKS DE TEMU")
+if oldGui then oldGui:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "HACKS DE TEMU"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = guiParent
+
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.Size = UDim2.fromOffset(320, 460)
+main.Position = UDim2.new(0, 30, 0.15, 0)
+main.BackgroundColor3 = Color3.fromRGB(10, 13, 23)
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+main.Parent = gui
+
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
+
+local border = Instance.new("UIStroke")
+border.Color = Color3.fromRGB(0, 145, 255)
+border.Thickness = 2
+border.Parent = main
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -80, 0, 36)
+title.Position = UDim2.fromOffset(8, 0)
+title.BackgroundTransparency = 1
+title.Text = "HACKS DE TEMU"
+title.TextColor3 = Color3.fromRGB(0, 170, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 17
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.ZIndex = 3
+title.Parent = main
+
+-- =========================================================
+-- CREAR BOTONES
+-- =========================================================
+
+local function makeButton(parent, text, size, position)
+    local button = Instance.new("TextButton")
+    button.Size = size
+    button.Position = position
+    button.BackgroundColor3 = Color3.fromRGB(20, 40, 65)
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.Text = text
+    button.Font = Enum.Font.GothamBold
+    button.TextSize = 13
+    button.BorderSizePixel = 0
+    button.AutoButtonColor = true
+    button.ZIndex = 4
+    button.Parent = parent
+    Instance.new("UICorner", button).CornerRadius = UDim.new(0, 7)
+    return button
+end
+
+local close = makeButton(main, "X", UDim2.fromOffset(28, 26), UDim2.new(1, -33, 0, 5))
+local minimize = makeButton(main, "_", UDim2.fromOffset(28, 26), UDim2.new(1, -65, 0, 5))
+
+local floating = makeButton(gui, "TEMU", UDim2.fromOffset(65, 48), UDim2.new(0, 20, 0.5, 0))
+floating.Visible = false
+floating.Active = true
+floating.Draggable = true
+
+-- =========================================================
+-- SISTEMA DE PESTAÑAS
+-- =========================================================
+
+local tabBar = Instance.new("Frame")
+tabBar.Name = "TabBar"
+tabBar.Position = UDim2.fromOffset(6, 38)
+tabBar.Size = UDim2.new(1, -12, 0, 34)
+tabBar.BackgroundTransparency = 1
+tabBar.ZIndex = 3
+tabBar.Parent = main
+
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tabLayout.Padding = UDim.new(0, 4)
+tabLayout.Parent = tabBar
+
+local tabOrder = 0
+local tabs = {}
+local currentTab = nil
+
+local function createTab(name)
+    tabOrder += 1
+
+    local tabButton = Instance.new("TextButton")
+    tabButton.Size = UDim2.new(0, 72, 1, 0)
+    tabButton.BackgroundColor3 = Color3.fromRGB(20, 40, 65)
+    tabButton.TextColor3 = Color3.fromRGB(180, 200, 220)
+    tabButton.Text = name
+    tabButton.Font = Enum.Font.GothamBold
+    tabButton.TextSize = 11
+    tabButton.BorderSizePixel = 0
+    tabButton.AutoButtonColor = true
+    tabButton.LayoutOrder = tabOrder
+    tabButton.ZIndex = 4
+    tabButton.Parent = tabBar
+    Instance.new("UICorner", tabButton).CornerRadius = UDim.new(0, 6)
+
+    local content = Instance.new("ScrollingFrame")
+    content.Name = "Tab_" .. name
+    content.Position = UDim2.fromOffset(6, 78)
+    content.Size = UDim2.new(1, -12, 1, -84)
+    content.BackgroundTransparency = 1
+    content.BorderSizePixel = 0
+    content.ScrollBarThickness = 5
+    content.ScrollBarImageColor3 = Color3.fromRGB(0, 145, 255)
+    content.ScrollingDirection = Enum.ScrollingDirection.Y
+    content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    content.CanvasSize = UDim2.new(0, 0, 0, 0)
+    content.Active = true
+    content.Visible = false
+    content.ZIndex = 2
+    content.Parent = main
+
+    local layout = Instance.new("UIListLayout")
+    layout.FillDirection = Enum.FillDirection.Vertical
+    layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Padding = UDim.new(0, 6)
+    layout.Parent = content
+
+    layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        content.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y + 10)
+    end)
+
+    tabs[name] = { button = tabButton, content = content }
+
+    tabButton.MouseButton1Click:Connect(function()
+        for tabName, tab in pairs(tabs) do
+            tab.content.Visible = false
+            tab.button.BackgroundColor3 = Color3.fromRGB(20, 40, 65)
+            tab.button.TextColor3 = Color3.fromRGB(180, 200, 220)
+        end
+        content.Visible = true
+        tabButton.BackgroundColor3 = Color3.fromRGB(0, 120, 210)
+        tabButton.TextColor3 = Color3.new(1, 1, 1)
+        currentTab = name
+    end)
+
+    return content
+end
+
+local amboitTab = createTab("AMBOIT")
+local flyTab = createTab("VUELO")
+local teleportTab = createTab("TELEP")
+local playersTab = createTab("JUGAD")
+
+tabs["AMBOIT"].content.Visible = true
+tabs["AMBOIT"].button.BackgroundColor3 = Color3.fromRGB(0, 120, 210)
+tabs["AMBOIT"].button.TextColor3 = Color3.new(1, 1, 1)
+currentTab = "AMBOIT"
+
+-- =========================================================
+-- AÑADIR BOTONES A UNA PESTAÑA
+-- =========================================================
+
+local function addTo(tabContent, text, callback)
+    local button = makeButton(tabContent, text, UDim2.new(1, -8, 0, 34), UDim2.new())
+    button.MouseButton1Click:Connect(callback)
+    return button
+end
+
+local function setStatus(button, name, enabled)
+    button.Text = name .. ": " .. (enabled and "ACTIVADO" or "DESACTIVADO")
+    button.BackgroundColor3 = enabled
+        and Color3.fromRGB(20, 145, 65)
+        or Color3.fromRGB(160, 35, 45)
+end
+
+-- =========================================================
+-- MINIMIZAR Y CERRAR
+-- =========================================================
+
+close.MouseButton1Click:Connect(function()
+    if flyConnection then flyConnection:Disconnect() end
+    RunService:UnbindFromRenderStep("TemuCamera")
+
+    if ragebotLoopConnection then
+        ragebotLoopConnection:Disconnect()
+        ragebotLoopConnection = nil
+    end
+
+    if followConnection then
+        followConnection:Disconnect()
+        followConnection = nil
+    end
+    followTarget = nil
+
+    disconnectAll(connections)
+
+    for p, list in pairs(playerConnections) do
+        disconnectAll(list)
+    end
+
+    gui:Destroy()
+end)
+
+minimize.MouseButton1Click:Connect(function()
+    main.Visible = false
+    floating.Visible = true
+end)
+
+floating.MouseButton1Click:Connect(function()
+    main.Visible = true
+    floating.Visible = false
+end)
+
+-- =========================================================
+-- PESTAÑA: AMBOIT
+-- =========================================================
+
+-- ---------- SELECTOR DE EQUIPO ----------
+
+local teamButton
+
+teamButton = addTo(amboitTab, "EQUIPO: SELECCIONAR", function()
+    local list = Teams:GetTeams()
+    if #list == 0 then
+        teamButton.Text = "NO HAY EQUIPOS"
+        return
+    end
+    teamIndex = teamIndex % #list + 1
+    selectedTeam = list[teamIndex]
+    teamButton.Text = "EQUIPO: " .. selectedTeam.Name
+end)
+
+-- ---------- ESP ----------
+
+local function removeESP(p)
+    if highlights[p] then
+        highlights[p]:Destroy()
+        highlights[p] = nil
+    end
+    if healthLabels[p] then
+        healthLabels[p]:Destroy()
+        healthLabels[p] = nil
+    end
+end
+
+local function createESP(p, character)
+    removeESP(p)
+
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "TemuESP"
+    highlight.Adornee = character
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.FillTransparency = 0.65
+    highlight.OutlineTransparency = 0
+    highlight.Parent = character
+    highlights[p] = highlight
+
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "TemuHP"
+    billboard.Adornee = character
+    billboard.Size = UDim2.fromOffset(120, 30)
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Parent = character
+
+    local hpLabel = Instance.new("TextLabel")
+    hpLabel.Name = "HPLabel"
+    hpLabel.Size = UDim2.new(1, 0, 1, 0)
+    hpLabel.BackgroundTransparency = 1
+    hpLabel.Text = "HP 100"
+    hpLabel.TextColor3 = Color3.fromRGB(0, 255, 120)
+    hpLabel.Font = Enum.Font.GothamBold
+    hpLabel.TextSize = 16
+    hpLabel.TextStrokeTransparency = 0
+    hpLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+    hpLabel.Parent = billboard
+
+    healthLabels[p] = billboard
+end
+
+local function updatePlayerESP(p)
+    if p == player then
+        removeESP(p)
+        return
+    end
+
+    if not espEnabled or not p.Character then
+        removeESP(p)
+        return
+    end
+
+    local character = p.Character
+    local hl = highlights[p]
+
+    if not hl or not hl.Parent or hl.Adornee ~= character then
+        createESP(p, character)
+        hl = highlights[p]
+    end
+
+    local color = p.Team and p.Team.TeamColor.Color or Color3.new(1, 1, 1)
+    hl.FillColor = color
+    hl.OutlineColor = color
+
+    local billboard = healthLabels[p]
+    if billboard then
+        local hum = humanoid(p)
+        if hum then
+            local hp = math.max(0, math.floor(hum.Health))
+            local maxHp = math.max(1, math.floor(hum.MaxHealth))
+            local label = billboard:FindFirstChild("HPLabel")
+            if label then
+                label.Text = "HP " .. hp .. "/" .. maxHp
+                local ratio = hp / maxHp
+                if ratio > 0.6 then
+                    label.TextColor3 = Color3.fromRGB(0, 255, 120)
+                elseif ratio > 0.3 then
+                    label.TextColor3 = Color3.fromRGB(255, 200, 0)
+                else
+                    label.TextColor3 = Color3.fromRGB(255, 60, 60)
+                end
+            end
+        end
+    end
+end
+
+local function updateESP()
+    for _, p in ipairs(Players:GetPlayers()) do
+        updatePlayerESP(p)
+    end
+end
+
+local espButton
+
+espButton = addTo(amboitTab, "ESP", function()
+    espEnabled = not espEnabled
+    updateESP()
+    setStatus(espButton, "ESP", espEnabled)
+end)
+
+setStatus(espButton, "ESP", espEnabled)
+
+-- ---------- FOV VISUAL ----------
+
+local fovRadius = 120
+local fovColors = {
+    Color3.fromRGB(0, 170, 255),
+    Color3.fromRGB(0, 255, 120),
+    Color3.fromRGB(255, 190, 0),
+    Color3.fromRGB(255, 70, 90)
+}
+local fovColorIndex = 1
+
+local fovCircle = Instance.new("Frame")
+fovCircle.Name = "FOVCircle"
+fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+fovCircle.Size = UDim2.fromOffset(fovRadius * 2, fovRadius * 2)
+fovCircle.Position = UDim2.fromScale(0.5, 0.5)
+fovCircle.BackgroundTransparency = 1
+fovCircle.BorderSizePixel = 0
+fovCircle.ZIndex = 1
+fovCircle.Parent = gui
+
+local fovCorner = Instance.new("UICorner")
+fovCorner.CornerRadius = UDim.new(1, 0)
+fovCorner.Parent = fovCircle
+
+local fovStroke = Instance.new("UIStroke")
+fovStroke.Thickness = 2
+fovStroke.Color = fovColors[fovColorIndex]
+fovStroke.Parent = fovCircle
+
+addTo(amboitTab, "FOV TAMAÑO -", function()
+    fovRadius = math.max(30, fovRadius - 10)
+    fovCircle.Size = UDim2.fromOffset(fovRadius * 2, fovRadius * 2)
+end)
+
+addTo(amboitTab, "FOV TAMAÑO +", function()
+    fovRadius = math.min(350, fovRadius + 10)
+    fovCircle.Size = UDim2.fromOffset(fovRadius * 2, fovRadius * 2)
+end)
+
+addTo(amboitTab, "FOV: CAMBIAR COLOR", function()
+    fovColorIndex = fovColorIndex % #fovColors + 1
+    fovStroke.Color = fovColors[fovColorIndex]
+end)
+
+-- ---------- ENEMIGO MÁS CERCANO + LÍNEA DE COLOR ----------
+
+local nearestLine = Instance.new("Frame")
+nearestLine.Name = "NearestLine"
+nearestLine.AnchorPoint = Vector2.new(0.5, 0.5)
+nearestLine.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+nearestLine.BorderSizePixel = 0
+nearestLine.ZIndex = 1
+nearestLine.Visible = false
+nearestLine.Parent = gui
+
+local nearestLabel = Instance.new("TextLabel")
+nearestLabel.Name = "NearestLabel"
+nearestLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+nearestLabel.Size = UDim2.fromOffset(320, 28)
+nearestLabel.Position = UDim2.new(0.5, 0, 0, 22)
+nearestLabel.BackgroundTransparency = 1
+nearestLabel.Text = "Sin enemigos"
+nearestLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+nearestLabel.Font = Enum.Font.GothamBold
+nearestLabel.TextSize = 16
+nearestLabel.TextStrokeTransparency = 0
+nearestLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+nearestLabel.ZIndex = 3
+nearestLabel.Parent = gui
+
+local nearestButton
+
+nearestButton = addTo(amboitTab, "ENEMIGO CERCANO", function()
+    nearestEnabled = not nearestEnabled
+    setStatus(nearestButton, "ENEMIGO CERCANO", nearestEnabled)
+
+    if not nearestEnabled then
+        nearestLine.Visible = false
+        nearestLabel.Text = "Sin enemigos"
+    end
+end)
+
+setStatus(nearestButton, "ENEMIGO CERCANO", nearestEnabled)
+
+-- =========================================================
+-- FUNCIÓN: ENEMIGO SEGÚN PRIORIDAD
+-- =========================================================
+
+local function getPriorityEnemy()
+    local myRoot = root(player)
+    if not myRoot or not selectedTeam then return nil, 0, nil end
+
+    local camera = workspace.CurrentCamera
+
+    local bestP = nil
+    local bestScore = math.huge
+    local bestHum = nil
+    local bestDist = 0
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Team == selectedTeam then
+            local targetRoot = root(p)
+            local hum = humanoid(p)
+
+            if targetRoot and hum and hum.Health > 0 then
+                local dist = (targetRoot.Position - myRoot.Position).Magnitude
+                local score = dist
+
+                if priorityMode == "LOWHP" then
+                    score = hum.Health
+                elseif priorityMode == "CROSSHAIR" and camera then
+                    local lookVector = camera.CFrame.LookVector
+                    local origin = camera.CFrame.Position
+                    local dir = (targetRoot.Position - origin).Unit
+                    local dot = dir:Dot(lookVector)
+                    score = -dot
+                end
+
+                if score < bestScore then
+                    bestScore = score
+                    bestP = p
+                    bestHum = hum
+                    bestDist = dist
+                end
+            end
+        end
+    end
+
+    return bestP, bestDist, bestHum
+end
+
+RunService.RenderStepped:Connect(function()
+    if not gui.Parent then return end
+
+    if not nearestEnabled or not selectedTeam then
+        nearestLine.Visible = false
+        nearestLabel.Text = "Sin enemigos"
+        return
+    end
+
+    local target, dist, hum = getPriorityEnemy()
+
+    if not target or not target.Character then
+        nearestLine.Visible = false
+        nearestLabel.Text = "Sin enemigos"
+        return
+    end
+
+    local color = (target.Team and target.Team.TeamColor.Color) or Color3.fromRGB(255, 255, 255)
+    local hp = hum and math.max(0, math.floor(hum.Health)) or 0
+
+    nearestLabel.Text = string.format(
+        "Objetivo: %s  |  %dm  |  HP %d  |  %s",
+        target.DisplayName,
+        math.floor(dist),
+        hp,
+        priorityMode
+    )
+    nearestLabel.TextColor3 = color
+
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+
+    local hrp = target.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then
+        nearestLine.Visible = false
+        return
+    end
+
+    local screenPoint, onScreen = camera:WorldToViewportPoint(hrp.Position)
+    if not onScreen then
+        nearestLine.Visible = false
+        return
+    end
+
+    local viewport = camera.ViewportSize
+    local from = Vector2.new(viewport.X / 2, viewport.Y / 2)
+    local to = Vector2.new(screenPoint.X, screenPoint.Y)
+
+    local delta = to - from
+    local length = delta.Magnitude
+
+    if length < 1 then
+        nearestLine.Visible = false
+        return
+    end
+
+    local angle = math.atan2(delta.Y, delta.X)
+
+    nearestLine.Visible = true
+    nearestLine.BackgroundColor3 = color
+    nearestLine.Size = UDim2.fromOffset(length, 3)
+    nearestLine.Position = UDim2.fromOffset(
+        (from.X + to.X) / 2,
+        (from.Y + to.Y) / 2
+    )
+    nearestLine.Rotation = math.deg(angle)
+end)
+
+-- ---------- AMBOIT ----------
+
+local function nearestPlayer()
+    local myRoot = root(player)
+    if not myRoot or not selectedTeam then return nil end
+
+    local nearest
+    local shortestDistance = math.huge
+    local camera = workspace.CurrentCamera
+    if not camera then return nil end
+    local viewport = camera.ViewportSize
+    local screenCenter = Vector2.new(viewport.X / 2, viewport.Y / 2)
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Team == selectedTeam then
+            local targetRoot = root(p)
+            local targetHumanoid = humanoid(p)
+
+            if targetRoot and targetHumanoid and targetHumanoid.Health > 0 then
+                local screenPoint, onScreen = camera:WorldToViewportPoint(targetRoot.Position)
+                local screenPosition = Vector2.new(screenPoint.X, screenPoint.Y)
+                local insideFOV = onScreen
+                    and (screenPosition - screenCenter).Magnitude <= fovRadius
+
+                local distance = (targetRoot.Position - myRoot.Position).Magnitude
+
+                if insideFOV and distance < shortestDistance then
+                    shortestDistance = distance
+                    nearest = p
+                end
+            end
+        end
+    end
+
+    return nearest
+end
+
+local amboitButton
+
+amboitButton = addTo(amboitTab, "AMBOIT", function()
+    if not selectedTeam then
+        amboitButton.Text = "AMBOIT: SELECCIONA EQUIPO PRIMERO"
+        amboitButton.BackgroundColor3 = Color3.fromRGB(160, 35, 45)
+        task.wait(1.5)
+        setStatus(amboitButton, "AMBOIT", cameraEnabled)
+        return
+    end
+
+    cameraEnabled = not cameraEnabled
+    lockedPlayer = nil
+    setStatus(amboitButton, "AMBOIT", cameraEnabled)
+end)
+
+setStatus(amboitButton, "AMBOIT", cameraEnabled)
+
+table.insert(connections, UIS.InputBegan:Connect(function(input, processed)
+    if not processed
+        and input.UserInputType == Enum.UserInputType.MouseButton2
+        and cameraEnabled then
+        lockedPlayer = nearestPlayer()
+    end
+end))
+
+table.insert(connections, UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        lockedPlayer = nil
+    end
+end))
+
+RunService:BindToRenderStep(
+    "TemuCamera",
+    Enum.RenderPriority.Camera.Value + 1,
+    function()
+        if not cameraEnabled
+            or not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+            return
+        end
+
+        if lockedPlayer then
+            local character = lockedPlayer.Character
+            local head = character and character:FindFirstChild("Head")
+            local camera = workspace.CurrentCamera
+
+            if head and camera then
+                camera.CFrame = CFrame.lookAt(camera.CFrame.Position, head.Position)
+            else
+                lockedPlayer = nil
+            end
+        end
+    end
+)
+
+-- =========================================================
+-- RAGEBOT (versión exploit completa)
+-- =========================================================
+
+local function isCameraLocked()
+    local camera = workspace.CurrentCamera
+    if not camera then return false end
+
+    if camera.CameraType == Enum.CameraType.Scriptable then
+        return true
+    end
+
+    local ok, locked = pcall(function()
+        return UIS.MouseBehavior == Enum.MouseBehavior.LockCenter
+    end)
+    if ok and locked then
+        return true
+    end
+
+    return false
+end
+
+-- Predicción de movimiento (Lead)
+local function getPredictedPosition(part)
+    if not leadEnabled then
+        return part.Position
+    end
+
+    local velocity = part.AssemblyLinearVelocity
+    local dist = 0
+    local myRoot = root(player)
+    if myRoot then
+        dist = (part.Position - myRoot.Position).Magnitude
+    end
+
+    local travelTime = dist / 1000 -- velocidad de bala aproximada
+    return part.Position + velocity * (travelTime * leadMultiplier * 10)
+end
+
+-- Raycast: comprueba si hay línea de visión
+local function hasLineOfSight(targetPart)
+    if not raycastEnabled then return true end
+
+    local camera = workspace.CurrentCamera
+    if not camera then return true end
+
+    local origin = camera.CFrame.Position
+    local direction = (targetPart.Position - origin)
+
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = { player.Character }
+
+    local result = workspace:Raycast(origin, direction, params)
+    if result then
+        -- Si el primer impacto no es el enemigo, hay pared
+        if result.Instance:IsDescendantOf(targetPart.Parent) then
+            return true
+        end
+        return false
+    end
+
+    return true
+end
+
+-- Hitbox expander
+local function applyHitboxExpander()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Character then
+            for _, part in ipairs(p.Character:GetDescendants()) do
+                if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+                    if hitboxExpanderEnabled then
+                        part.Size = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
+                        part.Transparency = 0.7
+                        part.CanCollide = false
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function aimCameraAt(position)
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    camera.CFrame = CFrame.lookAt(camera.CFrame.Position, position)
+end
+
+local function moveMouseTo(screenPoint)
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    local viewport = camera.ViewportSize
+    local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
+    local delta = screenPoint - center
+
+    local ok, mousemoverel = pcall(function()
+        return mousemoverel
+    end)
+
+    if ok and mousemoverel then
+        mousemoverel(delta.X, delta.Y)
+    end
+end
+
+local function clickMouse()
+    local ok, VIM = pcall(function()
+        return game:GetService("VirtualInputManager")
+    end)
+    if ok and VIM then
+        VIM:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+        VIM:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+    end
+end
+
+local function ragebotTick()
+    if not ragebotEnabled then return end
+    if not selectedTeam then return end
+
+    local target, dist, hum = getPriorityEnemy()
+    if not target or not dist or not hum then
+        ragebotTarget = nil
+        return
+    end
+
+    if dist > ragebotRange then
+        ragebotTarget = nil
+        return
+    end
+
+    ragebotTarget = target
+
+    local hrp = target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+    local head = target.Character and target.Character:FindFirstChild("Head")
+    if not hrp then return end
+
+    local aimPart = head or hrp
+
+    -- Raycast: no disparar a través de paredes
+    if not hasLineOfSight(aimPart) then
+        return
+    end
+
+    -- Predicción
+    local aimPos = getPredictedPosition(aimPart)
+
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+
+    local locked = isCameraLocked()
+
+    if silentAimEnabled then
+        -- Silent Aim: no mover cámara, solo disparar
+        -- (en exploit real se redirige el disparo; aquí solo simulamos clic)
+    elseif locked then
+        aimCameraAt(aimPos)
+    else
+        local screenPoint, onScreen = camera:WorldToViewportPoint(aimPos)
+        if onScreen then
+            moveMouseTo(Vector2.new(screenPoint.X, screenPoint.Y))
+        end
+        aimCameraAt(aimPos)
+    end
+
+    local now = tick()
+    local cd = ragebotCooldown
+    if randomizeCooldown then
+        cd = cd * (0.8 + math.random() * 0.4)
+    end
+
+    if now - ragebotLastShot >= cd then
+        ragebotLastShot = now
+        clickMouse()
+    end
+end
+
+local ragebotButton
+
+ragebotButton = addTo(amboitTab, "RAGEBOT", function()
+    ragebotEnabled = not ragebotEnabled
+    setStatus(ragebotButton, "RAGEBOT", ragebotEnabled)
+
+    if ragebotEnabled then
+        if ragebotLoopConnection then
+            ragebotLoopConnection:Disconnect()
+        end
+        ragebotLoopConnection = RunService.Heartbeat:Connect(function()
+            ragebotTick()
+        end)
+    else
+        if ragebotLoopConnection then
+            ragebotLoopConnection:Disconnect()
+            ragebotLoopConnection = nil
+        end
+        ragebotTarget = nil
+    end
+end)
+
+setStatus(ragebotButton, "RAGEBOT", ragebotEnabled)
+
+-- Tecla E para activar/desactivar
+table.insert(connections, UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == ragebotKey then
+        ragebotButton:Activate()
+    end
+end))
+
+-- Tecla de pánico: desactiva TODO
+table.insert(connections, UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == panicKey then
+        -- Desactivar ragebot
+        if ragebotEnabled then
+            ragebotEnabled = false
+            setStatus(ragebotButton, "RAGEBOT", false)
+            if ragebotLoopConnection then
+                ragebotLoopConnection:Disconnect()
+                ragebotLoopConnection = nil
+            end
+        end
+        -- Desactivar ESP
+        if espEnabled then
+            espEnabled = false
+            updateESP()
+            setStatus(espButton, "ESP", false)
+        end
+        -- Ocultar GUI
+        main.Visible = false
+        floating.Visible = true
+        nearestLine.Visible = false
+        nearestLabel.Text = "PANIC"
+    end
+end))
+
+-- Botones de configuración del ragebot
+addTo(amboitTab, "RAGEBOT TECLA: " .. ragebotKey.Name, function()
+    local keys = {
+        Enum.KeyCode.E,
+        Enum.KeyCode.R,
+        Enum.KeyCode.F,
+        Enum.KeyCode.Q,
+        Enum.KeyCode.C,
+        Enum.KeyCode.V
+    }
+    local idx = 1
+    for i, k in ipairs(keys) do
+        if k == ragebotKey then idx = i break end
+    end
+    idx = idx % #keys + 1
+    ragebotKey = keys[idx]
+
+    for _, btn in ipairs(amboitTab:GetChildren()) do
+        if btn:IsA("TextButton") and btn.Text:find("RAGEBOT TECLA") then
+            btn.Text = "RAGEBOT TECLA: " .. ragebotKey.Name
+        end
+    end
+end)
+
+addTo(amboitTab, "RAGEBOT RANGO -", function()
+    ragebotRange = math.max(20, ragebotRange - 10)
+end)
+
+addTo(amboitTab, "RAGEBOT RANGO +", function()
+    ragebotRange = math.min(500, ragebotRange + 10)
+end)
+
+addTo(amboitTab, "RAGEBOT COOLDOWN -", function()
+    ragebotCooldown = math.max(0.001, ragebotCooldown - 0.005)
+end)
+
+addTo(amboitTab, "RAGEBOT COOLDOWN +", function()
+    ragebotCooldown = math.min(1, ragebotCooldown + 0.005)
+end)
+
+addTo(amboitTab, "RAGEBOT FOV -", function()
+    ragebotFOV = math.max(1, ragebotFOV - 1)
+end)
+
+addTo(amboitTab, "RAGEBOT FOV +
